@@ -2,6 +2,8 @@
 
 Explore words, phrases and collocations in the Spoken British National Corpus 2014 through an interactive concordance interface. This is an independent project and is not an official BNC service.
 
+[Try the app](https://spokenbncconcordancer.netlify.app/)
+
 Built with React, TypeScript, Express, SQLite and Python, this project connects my background in applied linguistics with software development. It turns annotated corpus XML into a searchable database and lets users move from a broad search to individual examples of language in context.
 
 ## Screenshots
@@ -200,7 +202,7 @@ scripts/
 - The ingestion test's XML fixture is currently absent from version control.
 - Full-corpus performance depends on database size and query breadth; benchmarks should identify the dataset and environment used.
 - The API currently binds to the local loopback interface. Remote hosting requires a deliberate deployment configuration; a hosted frontend alone does not host the API or corpus database.
-- Further useful work includes collocation API regression tests and a documented demonstration with screenshots.
+- Further useful work includes collocation API regression tests.
 
 ## Planned development
 
