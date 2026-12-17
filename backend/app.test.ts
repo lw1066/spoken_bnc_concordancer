@@ -193,7 +193,6 @@ describe("Express API", () => {
 
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
-        success: false,
         error: "Word search accepts only one word.",
       });
     });
@@ -306,6 +305,21 @@ describe("Express API", () => {
           .sort(),
       ).toEqual(["call", "football", "really"]);
     });
+
+    it.each(["%", "_", "w_rk*", "w%k*", "re_l*", "*wo%rk*"])(
+      "rejects unsupported characters in word search '%s'",
+      async (query) => {
+        const response = await request(app).get("/api/search").query({
+          query,
+          search_type: "word",
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe(
+          "The characters '%' and '_' are not supported in word searches.",
+        );
+      },
+    );
   });
 
   describe("Search filters", () => {

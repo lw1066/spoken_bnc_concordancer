@@ -9,8 +9,10 @@ import {
 } from "../helpers/databaseHelpers.ts";
 import {
   buildWordSearch,
+  validateWordQuery,
   type WordSearchCondition,
 } from "../helpers/wordSearchHelpers.ts";
+import { normalizeQuery } from "../helpers/searchHelpers.ts";
 
 interface SelectedWord {
   word: string;
@@ -103,13 +105,13 @@ export function searchWords(
 ): WordSearchResult | WordSearchError {
   const { query, page, limit, window, filterWords } = options;
 
-  const cleanQuery = query.trim();
+  const cleanQuery = normalizeQuery(query);
+  const validationError = validateWordQuery(cleanQuery);
 
-  if (!cleanQuery) {
+  if (validationError) {
     return {
       success: false,
-      error:
-        "Provide 'query' for a word search, or 'lemma', 'pos', 'class', or 'usas' for a linguistic search.",
+      error: validationError,
     };
   }
 

@@ -58,3 +58,7 @@ export function tokenizePhrase(query: string): string[] {
       .match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s]/gu) || []
   );
 }
+
+export function normalizeQuery(query: string): string {
+  return query.trim().replace(/[‘’]/g, "'").replace(/[‐‑]/g, "-");
+}

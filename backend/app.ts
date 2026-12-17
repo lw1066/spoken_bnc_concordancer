@@ -87,16 +87,6 @@ export function createApp(db: Database.Database) {
         });
       }
 
-      if (
-        String(search_type) === "word" &&
-        searchQuery.split(/\s+/).filter(Boolean).length > 1
-      ) {
-        return res.status(400).json({
-          success: false,
-          error: "Word search accepts only one word.",
-        });
-      }
-
       if (String(search_type) === "phrase") {
         const phraseWordCount = tokenizePhrase(searchQuery).filter((token) =>
           /[\p{L}\p{N}]/u.test(token),
