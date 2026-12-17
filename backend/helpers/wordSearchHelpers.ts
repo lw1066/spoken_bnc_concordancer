@@ -4,82 +4,23 @@ export interface WordSearchCondition {
 }
 
 /**
- * Build a SQL condition for a word search.
- *
- * Supported:
- * honestly -> exact match
- * bloody*  -> starts with bloody
- * *ing     -> ends with ing
- * *core*   -> contains core
+ * Builds a SQL condition from a normalised and validated word query.
+ * Call validateWordQuery() before using this function.
  */
-export function buildWordSearch(query: string): WordSearchCondition | null {
-  const value = String(query).trim().toLowerCase();
+export function buildWordSearch(query: string): WordSearchCondition {
+  const value = query.toLowerCase();
 
-  if (!value) {
-    return null;
-  }
-
-  const starCount = (value.match(/\*/g) || []).length;
-
-  // No wildcard = exact word
-  if (starCount === 0) {
+  if (!value.includes("*")) {
     return {
       sql: "LOWER(w.word) = ?",
       params: [value],
     };
   }
 
-  // Two wildcards are allowed only at the beginning and end.
-  if (starCount === 2) {
-    if (value.startsWith("*") && value.endsWith("*")) {
-      const middle = value.slice(1, -1);
-
-      if (!middle) {
-        return null;
-      }
-
-      return {
-        sql: "LOWER(w.word) LIKE ?",
-        params: [`%${middle}%`],
-      };
-    }
-
-    return null;
-  }
-
-  if (starCount !== 1) {
-    return null;
-  }
-
-  // *core
-  if (value.startsWith("*")) {
-    const ending = value.slice(1);
-
-    if (!ending) {
-      return null;
-    }
-
-    return {
-      sql: "LOWER(w.word) LIKE ?",
-      params: [`%${ending}`],
-    };
-  }
-
-  // core*
-  if (value.endsWith("*")) {
-    const beginning = value.slice(0, -1);
-
-    if (!beginning) {
-      return null;
-    }
-
-    return {
-      sql: "LOWER(w.word) LIKE ?",
-      params: [`${beginning}%`],
-    };
-  }
-
-  return null;
+  return {
+    sql: "LOWER(w.word) LIKE ?",
+    params: [value.replace(/\*/g, "%")],
+  };
 }
 
 export function validateWordQuery(query: string): string | null {
@@ -91,12 +32,24 @@ export function validateWordQuery(query: string): string | null {
     return "Word search accepts only one word.";
   }
 
+  if (query === "?" || query === "=") {
+    return null;
+  }
+
   if (/[%_]/.test(query)) {
     return "The characters '%' and '_' are not supported in word searches.";
   }
 
-  if (/[^\p{L}0-9'.?=*-]/u.test(query)) {
+  if (/[^\p{L}0-9'.=*-]/u.test(query)) {
     return "Your search contains unsupported characters.";
+  }
+
+  if (!/^\*?[^*]+\*?$/.test(query)) {
+    return "Invalid wildcard pattern. Use word*, *word or *word*.";
+  }
+
+  if (!/[\p{L}0-9]/u.test(query)) {
+    return "Your search must contain at least one letter or number.";
   }
 
   return null;

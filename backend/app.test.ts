@@ -257,6 +257,59 @@ describe("Express API", () => {
     );
   });
 
+  describe("Word collocation validation", () => {
+    it.each(["*", "**", "***", "wo*rk", "work**", "**work"])(
+      "rejects invalid wildcard pattern '%s'",
+      async (query) => {
+        const response = await request(app)
+          .get("/api/collocations")
+          .query({ query });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe(
+          "Invalid wildcard pattern. Use word*, *word or *word*.",
+        );
+      },
+    );
+
+    it.each(["%", "_", "w_rk*", "w%k*"])(
+      "rejects SQL wildcard characters in '%s'",
+      async (query) => {
+        const response = await request(app)
+          .get("/api/collocations")
+          .query({ query });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe(
+          "The characters '%' and '_' are not supported in word searches.",
+        );
+      },
+    );
+
+    it.each(["work@", "hello#", "w?ork"])(
+      "rejects unsupported characters in '%s'",
+      async (query) => {
+        const response = await request(app)
+          .get("/api/collocations")
+          .query({ query });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe(
+          "Your search contains unsupported characters.",
+        );
+      },
+    );
+
+    it("rejects multiple words in a word collocation search", async () => {
+      const response = await request(app)
+        .get("/api/collocations")
+        .query({ query: "really good", search_type: "word" });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe("Word search accepts only one word.");
+    });
+  });
+
   describe("Wildcard search", () => {
     it("finds words beginning with a prefix wildcard", async () => {
       const response = await request(app)

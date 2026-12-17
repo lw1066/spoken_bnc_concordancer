@@ -1,5 +1,9 @@
 import type Database from "better-sqlite3";
-import { buildWordSearch } from "../helpers/wordSearchHelpers.ts";
+import {
+  buildWordSearch,
+  validateWordQuery,
+} from "../helpers/wordSearchHelpers.ts";
+import { normalizeQuery } from "../helpers/searchHelpers.ts";
 
 interface CollocationRow {
   word: string;
@@ -27,13 +31,16 @@ export function searchWordCollocations(
   pos?: string,
   wordClass?: string,
 ): WordCollocationSearchResult {
-  const wordSearch = buildWordSearch(query);
+  const cleanQuery = normalizeQuery(query);
+  const validationError = validateWordQuery(cleanQuery);
 
-  if (!wordSearch) {
+  if (validationError) {
     return {
-      error: "Word searches support zero or one '*' wildcard.",
+      error: validationError,
     };
   }
+
+  const wordSearch = buildWordSearch(cleanQuery);
 
   const variantConditions: string[] = [];
   const variantParams: string[] = [];

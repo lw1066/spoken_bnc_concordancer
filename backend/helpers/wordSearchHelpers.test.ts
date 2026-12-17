@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { validateWordQuery } from "./wordSearchHelpers.ts";
+import { buildWordSearch, validateWordQuery } from "./wordSearchHelpers.ts";
 
 describe("validateWordQuery", () => {
   describe("valid queries", () => {
@@ -54,5 +54,56 @@ describe("validateWordQuery", () => {
         );
       },
     );
+
+    it.each([".", "..", "...", "-", "---", "'", "==", "*.*", "*=*"])(
+      "rejects punctuation-only query '%s'",
+      (query) => {
+        expect(validateWordQuery(query)).toBe(
+          "Your search must contain at least one letter or number.",
+        );
+      },
+    );
+
+    it.each(["??", "w?ork", "*?*", "work?"])(
+      "rejects non-standalone question marks in '%s'",
+      (query) => {
+        expect(validateWordQuery(query)).toBe(
+          "Your search contains unsupported characters.",
+        );
+      },
+    );
+
+    it.each(["*", "**", "***", "wo*rk", "work**", "**work"])(
+      "rejects invalid wildcard pattern '%s'",
+      (query) => {
+        expect(validateWordQuery(query)).toBe(
+          "Invalid wildcard pattern. Use word*, *word or *word*.",
+        );
+      },
+    );
   });
+});
+
+describe("buildWordSearch", () => {
+  it.each([
+    ["work", "=", "work"],
+    ["WORK", "=", "work"],
+    ["Work", "=", "work"],
+    ["work*", "LIKE", "work%"],
+    ["*work", "LIKE", "%work"],
+    ["*work*", "LIKE", "%work%"],
+    ["*WORK*", "LIKE", "%work%"],
+    ["don't", "=", "don't"],
+    ["well-known", "=", "well-known"],
+    ["?", "=", "?"],
+    ["=", "=", "="],
+  ])(
+    "builds the correct SQL condition for '%s'",
+    (query, operator, parameter) => {
+      expect(buildWordSearch(query)).toEqual({
+        sql: `LOWER(w.word) ${operator} ?`,
+        params: [parameter],
+      });
+    },
+  );
 });

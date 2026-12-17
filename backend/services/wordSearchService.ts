@@ -117,13 +117,6 @@ export function searchWords(
 
   const wordSearch = buildWordSearch(cleanQuery);
 
-  if (!wordSearch) {
-    return {
-      success: false,
-      error: "Invalid wildcard pattern. Use word*, *word or *word*.",
-    };
-  }
-
   const selectedWords = getSelectedWords(filterWords);
 
   let uniqueWords: UniqueWord[] = [];
