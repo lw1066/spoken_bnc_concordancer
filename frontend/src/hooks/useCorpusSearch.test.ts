@@ -190,6 +190,32 @@ describe("useCorpusSearch", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "%",
+    "_",
+    "w_rk*",
+    "w%k*",
+    "work@",
+    "hello#",
+    "work**",
+    "**",
+    "*",
+    "wo*rk",
+  ])("rejects invalid word query '%s' before fetching", (query) => {
+    const { result } = renderHook(() => useCorpusSearch());
+
+    act(() => {
+      result.current.setQuery(query);
+    });
+
+    act(() => {
+      result.current.handleSearch();
+    });
+
+    expect(result.current.error).not.toBe("");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("rejects a phrase search containing fewer than two words", () => {
     const { result } = renderHook(() => useCorpusSearch());
 
@@ -306,7 +332,7 @@ describe("useCorpusSearch", () => {
 
   it("displays the backend validation message when the server returns HTTP 400", async () => {
     fetchMock = mockFetchResponse(
-      { error: "Invalid wildcard pattern." },
+      { error: "Search rejected by server." },
       { ok: false, status: 400 },
     );
 
@@ -315,7 +341,7 @@ describe("useCorpusSearch", () => {
     const { result } = renderHook(() => useCorpusSearch());
 
     act(() => {
-      result.current.setQuery("work**");
+      result.current.setQuery("work");
     });
 
     act(() => {
@@ -323,7 +349,7 @@ describe("useCorpusSearch", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.error).toBe("Invalid wildcard pattern.");
+      expect(result.current.error).toBe("Search rejected by server.");
       expect(result.current.loading).toBe(false);
     });
 

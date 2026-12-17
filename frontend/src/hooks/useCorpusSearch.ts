@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { normalizeQuery, validateWordQuery } from "../utils/validateQuery";
 import { API_BASE_URL } from "../config/api";
 import type {
   ApiResponse,
@@ -8,6 +9,7 @@ import type {
   UniqueWord,
   SelectedVariant,
 } from "../types/corpus";
+
 export default function useCorpusSearch() {
   const apiBaseUrl = API_BASE_URL;
   const [searchType, setSearchType] = useState<SearchType>("word");
@@ -101,21 +103,28 @@ export default function useCorpusSearch() {
       setCollocationsLoading(false);
     }
   };
+
   const handleSearch = () => {
-    const trimmedQuery = query.trim();
-    const wordCount = trimmedQuery.split(/\s+/).filter(Boolean).length;
+    const trimmedQuery =
+      searchType === "word" ? normalizeQuery(query) : query.trim();
+
+    if (searchType === "word" && trimmedQuery) {
+      const validationError = validateWordQuery(trimmedQuery);
+
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
+
     const phraseWordCount =
       trimmedQuery.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0;
-    if (searchType === "word" && wordCount > 1) {
-      setError(
-        "Word search accepts only one word. Please enter a single word.",
-      );
-      return;
-    }
+
     if (searchType === "phrase" && trimmedQuery && phraseWordCount < 2) {
       setError("Phrase search requires 2 or more words.");
       return;
     }
+
     if (!trimmedQuery) {
       setSubmittedQuery("");
       setResults([]);
@@ -130,6 +139,7 @@ export default function useCorpusSearch() {
       setError("");
       return;
     }
+
     setPage(1);
     setUniqueWords([]);
     setSelectedWords([]);
@@ -142,6 +152,7 @@ export default function useCorpusSearch() {
     setSubmittedSearchType(searchType);
     setSubmittedQuery(trimmedQuery);
   };
+
   // Keep request identity separate from response state. A changed request
   // immediately shows loading without synchronously setting state in an effect.
   const concordanceRequest = useMemo(() => {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import useCorpusSearch from "./hooks/useCorpusSearch";
+import { normalizeQuery, validateWordQuery } from "./utils/validateQuery";
 
 import type { KwicResult } from "./types/corpus";
 import SearchControls from "./components/SearchControls";
@@ -109,10 +110,10 @@ export default function App() {
 
   const validationMessage = !trimmedQuery
     ? ""
-    : searchType === "phrase" && trimmedQuery.includes("*")
-      ? "No wildcards (*) in phrase searches."
-      : searchType === "word" && trimmedQuery.split(/\s+/).length > 1
-        ? "Word search accepts a single word."
+    : searchType === "word"
+      ? (validateWordQuery(normalizeQuery(query)) ?? "")
+      : searchType === "phrase" && trimmedQuery.includes("*")
+        ? "No wildcards (*) in phrase searches."
         : searchType === "phrase" && phraseWordCount < 2
           ? "Phrase search requires 2 or more words."
           : "";

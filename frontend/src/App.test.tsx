@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react";
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/jest-globals";
 
 import useCorpusSearch from "./hooks/useCorpusSearch";
 import type { KwicResult } from "./types/corpus";
@@ -136,8 +136,29 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /word search accepts a single word/i,
+      /word search accepts only one word/i,
     );
+
+    expect(
+      screen.getByRole("button", { name: /find concordances/i }),
+    ).toBeDisabled();
+  });
+
+  it.each([
+    ["work**", "Invalid wildcard pattern."],
+    ["*", "Invalid wildcard pattern."],
+    ["w_rk*", "The characters '%' and '_' are not supported"],
+    ["work@", "Your search contains unsupported characters."],
+    ["---", "Your search must contain at least one letter or number."],
+  ])("displays immediate validation feedback for '%s'", (query, message) => {
+    mockUseCorpusSearch.mockReturnValue({
+      ...defaultSearchState,
+      query,
+    } as unknown as ReturnType<typeof useCorpusSearch>);
+
+    render(<App />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
 
     expect(
       screen.getByRole("button", { name: /find concordances/i }),
