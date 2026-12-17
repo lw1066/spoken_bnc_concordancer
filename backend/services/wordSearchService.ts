@@ -118,7 +118,7 @@ export function searchWords(
   if (!wordSearch) {
     return {
       success: false,
-      error: "Word searches support zero or one '*' wildcard.",
+      error: "Invalid wildcard pattern. Use word*, *word or *word*.",
     };
   }
 

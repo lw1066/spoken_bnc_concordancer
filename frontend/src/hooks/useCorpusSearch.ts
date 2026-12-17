@@ -163,7 +163,10 @@ export default function useCorpusSearch() {
         params.set("position", String(collocationFilter.position));
       }
     } else {
-      params.set(submittedSearchType === "lemma" ? "lemma" : "query", submittedQuery);
+      params.set(
+        submittedSearchType === "lemma" ? "lemma" : "query",
+        submittedQuery,
+      );
       if (submittedSearchType === "phrase") params.set("search_type", "phrase");
       if (selectedWords.length > 0) {
         params.set("filter_words", JSON.stringify(selectedWords));
@@ -177,11 +180,24 @@ export default function useCorpusSearch() {
       isCollocation: collocationFilter !== null,
       updateVariants: selectedWords.length === 0,
     };
-  }, [apiBaseUrl, submittedQuery, submittedSearchType, limit, page,
-    windowSize, selectedWords, collocationFilter, collocationLeft, collocationRight]);
+  }, [
+    apiBaseUrl,
+    submittedQuery,
+    submittedSearchType,
+    limit,
+    page,
+    windowSize,
+    selectedWords,
+    collocationFilter,
+    collocationLeft,
+    collocationRight,
+  ]);
 
-  const [completedConcordanceRequest, setCompletedConcordanceRequest] = useState<typeof concordanceRequest>(null);
-  const loading = concordanceRequest !== null && concordanceRequest !== completedConcordanceRequest;
+  const [completedConcordanceRequest, setCompletedConcordanceRequest] =
+    useState<typeof concordanceRequest>(null);
+  const loading =
+    concordanceRequest !== null &&
+    concordanceRequest !== completedConcordanceRequest;
 
   useEffect(() => {
     if (!concordanceRequest) return;
@@ -190,16 +206,25 @@ export default function useCorpusSearch() {
 
     const load = async () => {
       try {
-        const response = await fetch(concordanceRequest.url, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(concordanceRequest.isCollocation
-            ? "Failed to fetch collocation concordance."
-            : `HTTP ${response.status}`);
-        }
-        const data = await response.json();
+        const response = await fetch(concordanceRequest.url, {
+          signal: controller.signal,
+        });
+
+        const data = await response.json().catch(() => null);
         if (!active) return;
 
+        if (!response.ok || !data) {
+          setResults([]);
+          setError(
+            response.status === 400
+              ? data?.error || "Invalid search parameters."
+              : "Something went wrong while processing your search.",
+          );
+          return;
+        }
+
         setError("");
+
         if (concordanceRequest.isCollocation) {
           setResults(data.results || []);
           setCollocationTotalMatches(data.total_matches || 0);
@@ -207,6 +232,7 @@ export default function useCorpusSearch() {
           const corpusData = data as ApiResponse;
           setResults(corpusData.results);
           setTotalMatches(corpusData.total_matches);
+
           if (concordanceRequest.updateVariants) {
             setOriginalTotalMatches(corpusData.total_matches);
             setUniqueWords(corpusData.unique_words);
@@ -219,9 +245,7 @@ export default function useCorpusSearch() {
         if (!active) return;
         console.error(err);
         setResults([]);
-        setError(concordanceRequest.isCollocation
-          ? err instanceof Error ? err.message : "Failed to fetch collocation concordance."
-          : "Cannot connect to the Express server. Make sure node server.ts is running on port 8000.");
+        setError("Unable to connect to the server. Please try again later.");
       } finally {
         if (active) setCompletedConcordanceRequest(concordanceRequest);
       }

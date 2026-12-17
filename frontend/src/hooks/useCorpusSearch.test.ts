@@ -263,21 +263,20 @@ describe("useCorpusSearch", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.error).not.toBe("");
+      expect(result.current.error).toBe(
+        "Unable to connect to the server. Please try again later.",
+      );
       expect(result.current.loading).toBe(false);
     });
 
+    expect(result.current.results).toEqual([]);
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalledWith(
       expect.objectContaining({ message: "Network failure" }),
     );
   });
 
-  it("sets an error when the server responds unsuccessfully", async () => {
-    const consoleError = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-
+  it("displays a generic error when the server returns HTTP 500", async () => {
     fetchMock = mockFetchResponse(
       { error: "Server error" },
       { ok: false, status: 500 },
@@ -296,14 +295,39 @@ describe("useCorpusSearch", () => {
     });
 
     await waitFor(() => {
-      expect(result.current.error).not.toBe("");
+      expect(result.current.error).toBe(
+        "Something went wrong while processing your search.",
+      );
       expect(result.current.loading).toBe(false);
     });
 
-    expect(consoleError).toHaveBeenCalledTimes(1);
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "HTTP 500" }),
+    expect(result.current.results).toEqual([]);
+  });
+
+  it("displays the backend validation message when the server returns HTTP 400", async () => {
+    fetchMock = mockFetchResponse(
+      { error: "Invalid wildcard pattern." },
+      { ok: false, status: 400 },
     );
+
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const { result } = renderHook(() => useCorpusSearch());
+
+    act(() => {
+      result.current.setQuery("work**");
+    });
+
+    act(() => {
+      result.current.handleSearch();
+    });
+
+    await waitFor(() => {
+      expect(result.current.error).toBe("Invalid wildcard pattern.");
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.results).toEqual([]);
   });
 
   it("updates the page when pagination is changed", async () => {
@@ -455,9 +479,12 @@ describe("useCorpusSearch", () => {
 
   it("ignores an old response when a newer search has completed", async () => {
     let finishOld!: (response: Response) => void;
-    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => {
-      finishOld = resolve;
-    }));
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finishOld = resolve;
+        }),
+    );
     const { result } = renderHook(() => useCorpusSearch());
     act(() => result.current.setQuery("old"));
     act(() => result.current.handleSearch());
@@ -467,7 +494,10 @@ describe("useCorpusSearch", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(oldSignal?.aborted).toBe(true);
     await act(async () => {
-      finishOld({ ok: true, json: async () => mockApiResponse({ results: [], total_matches: 999 }) } as Response);
+      finishOld({
+        ok: true,
+        json: async () => mockApiResponse({ results: [], total_matches: 999 }),
+      } as Response);
     });
     expect(result.current.results).toEqual([mockResult]);
     expect(result.current.totalMatches).toBe(1);
@@ -478,7 +508,9 @@ describe("useCorpusSearch", () => {
     act(() => result.current.setQuery("honestly"));
     act(() => result.current.handleSearch());
     await waitFor(() => expect(result.current.loading).toBe(false));
-    act(() => result.current.updateCollocationFilter({ word: "think", position: -1 }));
+    act(() =>
+      result.current.updateCollocationFilter({ word: "think", position: -1 }),
+    );
     await waitFor(() => expect(result.current.loading).toBe(false));
     fetchMock.mockClear();
     act(() => result.current.setPage(2));
@@ -490,5 +522,4 @@ describe("useCorpusSearch", () => {
     expect(url.searchParams.get("position")).toBe("-1");
     expect(url.searchParams.get("collocate")).toBe("think");
   });
-
 });

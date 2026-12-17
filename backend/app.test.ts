@@ -241,6 +241,21 @@ describe("Express API", () => {
       expect(response.body.total_matches).toBe(0);
       expect(response.body.results).toEqual([]);
     });
+
+    it.each(["*", "**", "work**", "wo*rk", "***"])(
+      "rejects invalid wildcard pattern '%s'",
+      async (query) => {
+        const response = await request(app).get("/api/search").query({
+          query,
+          search_type: "word",
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe(
+          "Invalid wildcard pattern. Use word*, *word or *word*.",
+        );
+      },
+    );
   });
 
   describe("Wildcard search", () => {
