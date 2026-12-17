@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { normalizeQuery } from "./searchHelpers.ts";
+import { normalizeQuery, tokenizePhrase } from "./searchHelpers.ts";
 
 describe("normalizeQuery", () => {
   it("removes leading and trailing whitespace", () => {
@@ -36,5 +36,19 @@ describe("normalizeQuery", () => {
 
   it("returns an empty string for whitespace-only input", () => {
     expect(normalizeQuery("   ")).toBe("");
+  });
+});
+
+describe("tokenizePhrase", () => {
+  it.each([
+    ["I 'm", ["I", "'m"]],
+    ["you 're", ["you", "'re"]],
+    ["they 've", ["they", "'ve"]],
+    ["he 's", ["he", "'s"]],
+    ["I 'd", ["I", "'d"]],
+    ["we 'll", ["we", "'ll"]],
+    ["do n't", ["do", "n't"]],
+  ])("tokenises '%s' correctly", (query, expected) => {
+    expect(tokenizePhrase(query as string)).toEqual(expected);
   });
 });

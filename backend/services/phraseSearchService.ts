@@ -1,5 +1,8 @@
 import type Database from "better-sqlite3";
-import { findPhraseOccurrenceAt } from "../helpers/searchHelpers.ts";
+import {
+  findPhraseOccurrenceAt,
+  tokenizePhrase,
+} from "../helpers/searchHelpers.ts";
 import {
   getUtteranceMap,
   getUtteranceWords,
@@ -55,14 +58,6 @@ interface PhraseSearchError {
 }
 
 type PhraseSearchOutcome = PhraseSearchSuccess | PhraseSearchError;
-
-function tokenizePhrase(query: string): string[] {
-  return (
-    String(query)
-      .trim()
-      .match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s]/gu) || []
-  );
-}
 
 function buildPhraseContext(
   tokens: CorpusToken[],

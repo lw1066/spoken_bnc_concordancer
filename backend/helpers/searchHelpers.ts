@@ -48,14 +48,23 @@ export function findPhraseOccurrenceAt(
   };
 }
 
-// Keep apostrophes inside words, but treat other punctuation
-// as separate tokens. For example: "four? no" ->
-// ["four", "?", "no"].
+/**
+ * Normalises and tokenises a phrase for corpus searches.
+ * Preserves internal apostrophes and recognised contraction
+ * suffixes with leading apostrophes.
+ * Treats other punctuation as separate tokens.
+ *
+ * Examples:
+ * "four? no" → ["four", "?", "no"]
+ * "I 'm"     → ["I", "'m"]
+ * "do n't"   → ["do", "n't"]
+ * "don't"    → ["don't"]
+ */
 export function tokenizePhrase(query: string): string[] {
   return (
-    String(query)
-      .trim()
-      .match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s]/gu) || []
+    normalizeQuery(query).match(
+      /'(?:m|re|ve|s|d|ll)(?![\p{L}\p{N}])|[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*|[^\s]/giu,
+    ) || []
   );
 }
 
