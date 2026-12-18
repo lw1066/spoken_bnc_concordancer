@@ -23,6 +23,7 @@ export interface ConcordanceUtterance {
 export interface MatchingWord {
   utterance_id: number;
   position: number;
+  targetLength?: number;
   lemma: string | null;
   pos: string | null;
   class: string | null;
@@ -54,18 +55,25 @@ export function buildTokenContext(
   tokens: ConcordanceToken[],
   targetIndex: number,
   window: number,
+  targetLength: number = 1,
 ) {
+  const targetEnd = targetIndex + targetLength;
   const start = Math.max(0, targetIndex - window);
-  const end = Math.min(tokens.length, targetIndex + window + 1);
+  const end = Math.min(tokens.length, targetEnd + window);
 
   return {
     left_context: tokens
       .slice(start, targetIndex)
       .map((token) => token.word)
       .join(" "),
-    target: tokens[targetIndex]?.word ?? "",
+
+    target: tokens
+      .slice(targetIndex, targetEnd)
+      .map((token) => token.word)
+      .join(""),
+
     right_context: tokens
-      .slice(targetIndex + 1, end)
+      .slice(targetEnd, end)
       .map((token) => token.word)
       .join(" "),
   };
@@ -96,7 +104,12 @@ export function buildWordConcordanceResults(
 
       if (targetIndex === undefined) continue;
 
-      const context = buildTokenContext(tokens, targetIndex, window);
+      const context = buildTokenContext(
+        tokens,
+        targetIndex,
+        window,
+        match.targetLength,
+      );
 
       results.push({
         id: `${utterance.id}-${match.position}`,

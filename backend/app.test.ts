@@ -140,6 +140,25 @@ function createTestDatabase(): Database.Database {
   insertWord.run(4, 9, "the", "the", "AT0", null, null);
   insertWord.run(4, 10, "morning", "morning", "NN1", null, null);
 
+  // Text 5: contractions stored as separate corpus tokens.
+  insertText.run(5, "TEST005", "TEST005.xml", "conversation");
+
+  insertUtterance.run(
+    5,
+    5,
+    "1",
+    "S005",
+    "I do n't know",
+    "high",
+    "I do n't know",
+    "I do n't know",
+  );
+
+  insertWord.run(5, 1, "I", "I", "PNP", "PRON", null);
+  insertWord.run(5, 2, "do", "do", "VD0", "VERB", null);
+  insertWord.run(5, 3, "n't", "not", "XX", "ADV", null);
+  insertWord.run(5, 4, "know", "know", "VVI", "VERB", null);
+
   // Seed all fixtures before making the database read-only.
   db.pragma("query_only = ON");
 
@@ -255,6 +274,23 @@ describe("Express API", () => {
         );
       },
     );
+
+    it("finds a contraction stored as two separate tokens", async () => {
+      const response = await request(app).get("/api/search").query({
+        query: "don't",
+        search_type: "word",
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body.total_matches).toBe(1);
+      expect(response.body.results).toHaveLength(1);
+
+      expect(response.body.results[0]).toMatchObject({
+        left_context: "I",
+        target: "don't",
+        right_context: "know",
+      });
+    });
   });
 
   describe("Word collocation validation", () => {

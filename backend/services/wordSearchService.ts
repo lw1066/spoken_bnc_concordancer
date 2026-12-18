@@ -9,10 +9,20 @@ import {
 } from "../helpers/databaseHelpers.ts";
 import {
   buildWordSearch,
+  getContractionCandidates,
   validateWordQuery,
-  type WordSearchCondition,
 } from "../helpers/wordSearchHelpers.ts";
+
+import { buildContractionSearch } from "../helpers/contractionSearchHelpers.ts";
 import { normalizeQuery } from "../helpers/searchHelpers.ts";
+
+const DEBUG_SEARCH = process.env.DEBUG_SEARCH === "true";
+
+function logSearch(...args: unknown[]) {
+  if (DEBUG_SEARCH) {
+    logSearch(...args);
+  }
+}
 
 interface SelectedWord {
   word: string;
@@ -39,6 +49,7 @@ interface MatchingWordRow {
   pos: string | null;
   class: string | null;
   usas: string | null;
+  targetLength?: number;
 }
 
 interface WordSearchOptions {
@@ -105,40 +116,92 @@ export function searchWords(
 ): WordSearchResult | WordSearchError {
   const { query, page, limit, window, filterWords } = options;
 
+  // TEMPORARY PERFORMANCE TIMING
+  const searchStart = Date.now();
+
   const cleanQuery = normalizeQuery(query);
+
+  logSearch(`\n--- Search: ${cleanQuery} ---`);
+
   const validationError = validateWordQuery(cleanQuery);
 
   if (validationError) {
+    logSearch("Total:", Date.now() - searchStart, "ms");
+
     return {
       success: false,
       error: validationError,
     };
   }
 
-  const wordSearch = buildWordSearch(cleanQuery);
+  const candidates = getContractionCandidates(cleanQuery);
+  const isContraction = candidates.length > 1;
+  const isExactWord = !isContraction && !cleanQuery.includes("*");
+
+  const contractionSearch = isContraction
+    ? buildContractionSearch(db, candidates)
+    : null;
+
+  const source = contractionSearch
+    ? `(${contractionSearch.sql}) AS w`
+    : "words w";
+
+  const sourceParams = contractionSearch?.params ?? [];
+
+  const wordSearch = isContraction
+    ? { sql: "1 = 1", params: [] }
+    : buildWordSearch(cleanQuery);
 
   const selectedWords = getSelectedWords(filterWords);
+
+  logSearch("Candidates:", candidates.length);
+  logSearch("Selected variants:", selectedWords.length);
 
   let uniqueWords: UniqueWord[] = [];
 
   if (selectedWords.length === 0) {
     const variantsStart = Date.now();
 
-    uniqueWords = db
-      .prepare(
-        `
+    if (isExactWord) {
+      // Use the covering index for exact word searches.
+      const normalizedWord = cleanQuery.toLowerCase();
+
+      uniqueWords = db
+        .prepare(
+          `
+        SELECT
+          ? AS word,
+          w.pos AS pos,
+          w.class AS wordClass,
+          COUNT(*) AS count
+        FROM words w
+        WHERE LOWER(w.word) = ?
+        GROUP BY w.pos, w.class
+        ORDER BY count DESC
+        `,
+        )
+        .all(normalizedWord, normalizedWord) as UniqueWord[];
+    } else {
+      // Wildcard and contraction searches.
+      uniqueWords = db
+        .prepare(
+          `
         SELECT
           LOWER(w.word) AS word,
           w.pos AS pos,
           w.class AS wordClass,
           COUNT(*) AS count
-        FROM words w
+        FROM ${source}
         WHERE ${wordSearch.sql}
         GROUP BY LOWER(w.word), w.pos, w.class
         ORDER BY count DESC, word ASC
         `,
-      )
-      .all(...wordSearch.params) as UniqueWord[];
+        )
+        .all(...sourceParams, ...wordSearch.params) as UniqueWord[];
+    }
+
+    logSearch("Variants:", Date.now() - variantsStart, "ms");
+    logSearch("Variant count:", uniqueWords.length);
   }
 
   let resultConditions: string[];
@@ -169,21 +232,38 @@ export function searchWords(
 
   const resultWhere = resultConditions.join(" AND ");
 
+  // Measure total match counting
   const countStart = Date.now();
 
-  const totalRow = db
-    .prepare(
-      `
+  let totalMatches: number;
+
+  if (selectedWords.length === 0) {
+    // Reuse existing variant frequencies for unfiltered searches.
+    totalMatches = uniqueWords.reduce(
+      (total, variant) => total + variant.count,
+      0,
+    );
+  } else {
+    // Filtered searches require a separate count.
+    const totalRow = db
+      .prepare(
+        `
       SELECT COUNT(*) AS count
-      FROM words w
+      FROM ${source}
       WHERE ${resultWhere}
       `,
-    )
-    .get(...resultParams) as CountRow | undefined;
+      )
+      .get(...sourceParams, ...resultParams) as CountRow | undefined;
 
-  const totalMatches = totalRow?.count ?? 0;
+    totalMatches = totalRow?.count ?? 0;
+  }
+
+  logSearch("Count:", Date.now() - countStart, "ms");
+  logSearch("Total matches:", totalMatches);
 
   if (totalMatches === 0) {
+    logSearch("Total:", Date.now() - searchStart, "ms");
+
     return {
       success: true,
       total_matches: 0,
@@ -195,6 +275,8 @@ export function searchWords(
   }
 
   const startIndex = (page - 1) * limit;
+
+  // Measure matching word retrieval
   const matchesStart = Date.now();
 
   const matchingWords = db
@@ -207,16 +289,26 @@ export function searchWords(
         w.lemma,
         w.pos,
         w.class,
-        w.usas
-      FROM words w
+        w.usas,
+        ${isContraction ? "w.targetLength" : "1"} AS targetLength
+      FROM ${source}
       WHERE ${resultWhere}
       ORDER BY w.utterance_id, w.position
       LIMIT ? OFFSET ?
       `,
     )
-    .all(...resultParams, limit, startIndex) as MatchingWordRow[];
+    .all(
+      ...sourceParams,
+      ...resultParams,
+      limit,
+      startIndex,
+    ) as MatchingWordRow[];
+
+  logSearch("Matches:", Date.now() - matchesStart, "ms");
 
   if (matchingWords.length === 0) {
+    logSearch("Total:", Date.now() - searchStart, "ms");
+
     return {
       success: true,
       total_matches: totalMatches,
@@ -226,6 +318,9 @@ export function searchWords(
       results: [],
     };
   }
+
+  // Measure context construction
+  const contextStart = Date.now();
 
   const matchesByUtterance = new Map<number, MatchingWordRow[]>();
 
@@ -242,7 +337,6 @@ export function searchWords(
   const utteranceIds = [...matchesByUtterance.keys()];
   const utteranceMap = getUtteranceMap(db, utteranceIds);
 
-  const contextStart = Date.now();
   const tokenCache = new Map<number, ConcordanceToken[]>();
 
   for (const utteranceId of matchesByUtterance.keys()) {
@@ -255,6 +349,10 @@ export function searchWords(
     tokenCache,
     window,
   );
+
+  logSearch("Context:", Date.now() - contextStart, "ms");
+  logSearch("Total:", Date.now() - searchStart, "ms");
+  logSearch("-----------------------------");
 
   return {
     success: true,

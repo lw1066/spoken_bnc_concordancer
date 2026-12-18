@@ -54,3 +54,39 @@ export function validateWordQuery(query: string): string | null {
 
   return null;
 }
+
+/**
+ * Generates possible corpus token sequences for a word.
+ * Preserves the original word and progressively separates
+ * recognised contraction suffixes from right to left.
+ */
+export function getContractionCandidates(query: string): string[][] {
+  const candidates: string[][] = [[query]];
+
+  if (query.includes("*")) {
+    return candidates;
+  }
+
+  const suffixPattern = /(?:n't|'re|'ve|'ll|'m|'s|'d)$/i;
+  const maxTokens = 3;
+
+  let remaining = query;
+  const suffixes: string[] = [];
+
+  while (suffixes.length < maxTokens - 1) {
+    const match = remaining.match(suffixPattern);
+
+    if (!match || match.index === 0) {
+      break;
+    }
+
+    const suffix = match[0];
+
+    remaining = remaining.slice(0, -suffix.length);
+    suffixes.unshift(suffix);
+
+    candidates.push([remaining, ...suffixes]);
+  }
+
+  return candidates;
+}
