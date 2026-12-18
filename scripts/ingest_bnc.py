@@ -305,6 +305,14 @@ def create_tables(conn):
         ON words(LOWER(word));
 
 
+        CREATE INDEX idx_words_word_variants
+        ON words(LOWER(word), pos, class);
+
+
+        CREATE INDEX idx_words_word_location
+        ON words(LOWER(word), utterance_id, position);
+
+
         CREATE INDEX idx_words_lemma
         ON words(lemma);
 
